@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Social App</title>
+    <style>
+        body { font-family: sans-serif; background: #0f172a; color: #fff; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; }
+        .container { background: #1e293b; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); width: 100%; max-width: 400px; text-align: center; }
+        button { background: #3b82f6; color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; width: 100%; font-size: 16px; margin-top: 10px; }
+        button:hover { background: #2563eb; }
+        input { width: 100%; padding: 10px; margin-bottom: 10px; border-radius: 4px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; }
+        #app { display: none; }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="auth-box">
+        <h2>सुरक्षित प्रवेश</h2>
+        <p>फ़िंगरप्रिंट या पासकोड से अनलॉक करें</p>
+        <input type="password" id="passcode" placeholder="अपना पिन डालें">
+        <button onclick="mockBiometricAuth()">फ़िंगरप्रिंट / बायोमेट्रिक</button>
+    </div>
+
+    <div class="container" id="app">
+        <h2>प्रोटेक्टेड फ़ीड</h2>
+        <textarea id="postInput" placeholder="अपनी बात एन्क्रिप्टेड पोस्ट करें..."></textarea>
+        <button onclick="createEncryptedPost()">पोस्ट करें</button>
+        <div id="posts" style="text-align: left; margin-top: 20px;"></div>
+    </div>
+
+    <script>
+        // एन्क्रिप्शन के लिए Web Crypto API का उपयोग
+        async function getKey() {
+            // वास्तविक ऐप में इसे Master Key से डिराइव करें
+            return window.crypto.subtle.generateKey(
+                { name: "AES-GCM", length: 256 },
+                true,
+                ["encrypt", "decrypt"]
+            );
+        }
+
+        async function createEncryptedPost() {
+            const text = document.getElementById('postInput').value;
+            if(!text) return;
+
+            const key = await getKey();
+            const iv = window.crypto.getRandomValues(new Uint8Array(12));
+            const encoded = new TextEncoder().encode(text);
+
+            const encrypted = await window.crypto.subtle.encrypt(
+                { name: "AES-GCM", iv: iv },
+                key,
+                encoded
+            );
+
+            // लोकल स्टोरेज में सेव करने का लॉजिक (Base64 में)
+            const postData = {
+                content: btoa(String.fromCharCode(...new Uint8Array(encrypted))),
+                iv: btoa(String.fromCharCode(...new Uint8Array(iv)))
+            };
+
+            localStorage.setItem('secure_post', JSON.stringify(postData));
+            alert('पोस्ट सुरक्षित रूप से एन्क्रिप्ट कर सहेजी गई।');
+            document.getElementById('postInput').value = '';
+            renderPosts();
+        }
+
+        async function renderPosts() {
+            const raw = localStorage.getItem('secure_post');
+            if(!raw) return;
+
+            // प्रदर्शन के लिए डिकोड लॉजिक यहाँ आएगा
+            document.getElementById('posts').innerHTML = "<p>🔒 एन्क्रिप्टेड डेटा सुरक्षित है</p>";
+        }
+
+        // बायोमेट्रिक ऑथेंटिकेशन (WebAuthn का प्रोटोटाइप)
+        async function mockBiometricAuth() {
+            try {
+                if (window.PublicKeyCredential) {
+                    // ब्राउज़र का नेटिव बायोमेट्रिक प्रॉम्प्ट
+                    const credential = await navigator.credentials.get({
+                        publicKey: {
+                            challenge: new Uint8Array([1,2,3,4]), // सर्वर द्वारा दिया गया रैंडम चैलेंज
+                            timeout: 60000,
+                            userVerification: 'required'
+                        }
+                    });
+                    unlockApp();
+                } else {
+                    // फ़ॉलबैक यदि हार्डवेयर सपोर्ट न हो
+                    const passcode = document.getElementById('passcode').value;
+                    if(passcode === "1234") { // यहाँ अपना डिफ़ॉल्ट पिन लॉजिक रखें
+                        unlockApp();
+                    } else {
+                        alert("गलत पिन!");
+                    }
+                }
+            } catch (err) {
+                // बिना हार्डवेयर के पिन प्रमाणीकरण पर स्विच
+                const passcode = document.getElementById('passcode').value;
+                if(passcode === "1234") {
+                    unlockApp();
+                } else {
+                    alert("ऑथेंटिकेशन विफल। पिन 1234 का उपयोग करें।");
+                }
+            }
+        }
+
+        function unlockApp() {
+            document.getElementById('auth-box').style.display = 'none';
+            document.getElementById('app').style.display = 'block';
+            renderPosts();
+        }
+    </script>
+</body>
+</html>
